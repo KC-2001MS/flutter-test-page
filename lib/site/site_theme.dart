@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // 元サイトの var.css の値
 const defaultBlack = Color.fromRGBO(25, 25, 25, 1);
