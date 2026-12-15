@@ -1,20 +1,30 @@
-name: GitHub Pages
+# ビルドしてGitHub Pagesに公開する
+#
+# ホームページのリポジトリでは、このファイルの形をそろえている。
+# - build:      PR・main へのプッシュ・手動実行のたびに解析・テスト・ビルドする
+# - deploy:     main のときだけ公開する
+# - auto-merge: DependabotのPRで build が成功したら、共有ワークフローで自動マージする
+#               （メジャーバージョンの更新は手動で確認するため対象外）
+name: Deploy
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-  # Dependabotの自動マージ後にデプロイを起動するため（下の automerge ジョブを参照）
+    branches: [main]
+  # Dependabotの自動マージ後にデプロイを起動するため（auto-merge ジョブを参照）
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
     steps:
       - uses: actions/checkout@v7
 
@@ -48,36 +58,39 @@ jobs:
       - name: Generate route pages
         run: dart run tool/generate_route_pages.dart
 
+      - name: Upload artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: ./build/web
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: ./build/web
+
       - name: Deploy
         uses: peaceiris/actions-gh-pages@v4
-        if: github.ref == 'refs/heads/main'
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./build/web
 
-  # DependabotのPRは、解析・テスト・ビルドがすべて成功したら自動でマージする
-  # - 互換性のない変更を含みうるメジャーバージョンの更新は、手動で確認するため対象外
-  # - Actions（GITHUB_TOKEN）によるマージでは main へのプッシュのワークフローが起動しないため、
-  #   マージ後にこのワークフローを main で起動してデプロイする
-  automerge:
-    needs: deploy
+  auto-merge:
+    needs: build
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
-    runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
       actions: write
-    steps:
-      - name: Dependabot metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@v3
-
-      - name: Merge and deploy
-        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
-        run: |
-          gh pr merge "$PR_URL" --squash
-          gh workflow run web.yml --ref main
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
+    uses: KC-2001MS/.github/.github/workflows/dependabot-auto-merge.yml@main
+    with:
+      deploy-workflow: deploy.yml
