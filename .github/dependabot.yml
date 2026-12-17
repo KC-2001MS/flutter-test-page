@@ -4,6 +4,8 @@
 # 閉じて最新の内容で作り直すため、古いPRが溜まらない。
 # 解析・テスト・ビルドが成功したPRは、.github/workflows/deploy.yml で自動マージする
 # （メジャーバージョンの更新は除く）。脆弱性の修正（セキュリティアップデート）も種類ごとにまとめる。
+# マイナー・パッチの更新は種類ごとに1つのPRにまとめ、メジャーバージョンの更新は1件ずつ別のPRにする。
+# （メジャーの更新が混ざると、まとめたPR全体がビルドできず自動マージされなくなるため）
 version: 2
 updates:
   - package-ecosystem: "pub"
@@ -15,6 +17,9 @@ updates:
         applies-to: version-updates
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
       pub-security:
         applies-to: security-updates
         patterns:
@@ -29,6 +34,9 @@ updates:
         applies-to: version-updates
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
       github-actions-security:
         applies-to: security-updates
         patterns:
